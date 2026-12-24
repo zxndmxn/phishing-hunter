@@ -1,6 +1,8 @@
 """Compare an older version with this one on names neither set of rules was written from.
 
-    python tools/compare.py OLD_VERSION_FOLDER DATA_FOLDER [--count]
+    python tools/compare.py OLD_VERSION_FOLDER DATA_FOLDER lists|day|count
+
+"lists" scores the labelled lists, "day" the certificate day, "count" only counts.
 
 Both versions see the same names and share the same lookup answers. A name is left out
 if it, or its owner's domain, was in a list or a day used while writing the rules.
@@ -102,13 +104,13 @@ def lists(folder):
 
 
 def main():
-    old_folder, data = Path(sys.argv[1]), Path(sys.argv[2])
+    old_folder, data, part = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
     assert freeze.intact(), "the rules changed after the freeze"
     old_rules, old_score = old_version(old_folder)
     versions = {"v0.1": (old_rules, old_score), "v0.2": (rules, score)}
-    seen, found = used(data / "lists", data / "2026-12-22"), lists(data / "lists")
-    kept = cli._merged(data / "2026-12-23") if (data / "2026-12-23/willow.json").exists() and "--count" not in sys.argv else {}
-    found["certificates, 23 December"] = kept
+    seen = used(data / "lists", data / "2026-12-22")
+    found = ({"certificates, 23 December": cli._merged(data / "2026-12-23")} if part == "day"
+             else lists(data / "lists"))
     look, now, out = Shared(), int(datetime.now(timezone.utc).timestamp() * 1000), {}
     for title, items in found.items():
         day = title.startswith("certificates")
@@ -118,12 +120,12 @@ def main():
         for version, (r, s) in versions.items():
             best, hosts = {}, {}
             for n in sorted(items):
-                if (m := r.match(n)) is None:
+                if not r.worth_a_look(n) or (m := r.match(n)) is None:
                     continue
                 hosts.setdefault(m.domain, []).append(n)
                 if m.domain not in best or m.points > best[m.domain].points:
                     best[m.domain] = m
-            if "--count" in sys.argv:
+            if part == "count":
                 result[version] = {"noticed": sum(map(len, hosts.values())), "need a lookup": sum(
                     m.points >= (60 if m.hosted else 30) for m in best.values())}
                 continue
@@ -136,8 +138,8 @@ def main():
         out[title] = result
         print(title, {k: v if isinstance(v, int) else {a: b if isinstance(b, int) else len(b) for a, b in v.items()}
                       for k, v in result.items()}, f"{look.look.pace.count} lookups", flush=True)
-        if "--count" not in sys.argv:
-            cli._write(data / "compare" / "result.json", out)
+        if part != "count":
+            cli._write(data / "compare" / f"{part}.json", out)
     print("failed lookups:", look.look.breaker.total, "set aside:", look.look.set_aside)
 
 

@@ -14,14 +14,13 @@ It never visits a suspect site. It reads public certificate logs, registry recor
 
 ```
 python3 -m venv .venv && .venv/bin/pip install .
-.venv/bin/phishing-hunter scan 2026-12-22      # one finished UTC day, several hours
+.venv/bin/phishing-hunter scan 2026-12-22      # one finished UTC day, a few hours
 .venv/bin/phishing-hunter check 2026-12-22     # public records, at most 60 lookups a minute
 .venv/bin/phishing-hunter report 2026-12-22    # the strongest alerts, names written with [.]
 ```
 
 Nothing runs in the background. Each step can be stopped and run again. A full day is
-about 147,000 files and 920 MB. The first one stopped on 8 read timeouts and needed
-the `scan` command again each time.
+about 150,000 files and 950 MB; the last one took 2.5 hours.
 
 ## Scoring
 
@@ -31,12 +30,23 @@ the `scan` command again each time.
 | 25 | the brand as a word of its own, or one typo away |
 | 20 | the brand inside a longer word |
 | +15 | a lure word such as `login` |
-| +5 | a customer name on a hosting platform |
 | +20 / +10 | registered within 7 / 30 days |
 | +10 | accepts mail |
 | = 0 | every name server belongs to the brand |
 
 60 or more is an alert.
+
+On a free hosting platform such as `pages.dev` the age and mail records belong to the
+platform, so the part the visitor chose is scored instead:
+
+| Points | What |
+|-------:|------|
+| 45 / 25 / 25 / 20 | the same brand signs as above |
+| +15 | the visitor chose it (not given to a real domain copied whole, or to a letters-only look-alike of an ordinary word) |
+| +25 | a lure word in the same label as the brand |
+| -25 | a developer's word such as `oauth`, `demo` or `clone` |
+
+Names a platform makes up itself, such as `someone-gmail-com-s-account`, are ignored.
 
 ## The agent
 
@@ -47,8 +57,9 @@ answer thrown away. **v0.1 has no live model**: it only replays recorded answers
 
 ## Network care
 
-One reused connection per certificate log, at most 1,200 requests a minute to each,
-and the run stops at the first error. Lookups are capped at 60 a minute and stop
+One reused connection per certificate log and at most 1,200 requests a minute to each.
+A file whose connection drops gets one second try after 30 seconds, six an hour at
+most for both logs together. After that, or on any error answer, the run stops. Lookups are capped at 60 a minute and stop
 after three network failures in a row.
 
 ## Limits
@@ -62,38 +73,36 @@ after three network failures in a row.
 
 ## Measuring
 
-The rules were frozen (`phishing_hunter/data/FROZEN`) before measuring, and
-`measure` refuses to run if they changed.
+The rules were frozen (`phishing_hunter/data/FROZEN`) before the test lists were opened.
+Names and owners in any list or day used while writing the rules were left out. Both
+versions scored the same names with the same lookup answers (`tools/compare.py`).
 
-### Held-out lists, 24 December 2026
+An owner is one registered domain, or one customer of a hosting platform.
 
-| List | Names | Noticed | Alerted domains |
-|---|--:|--:|--:|
-| phishunt (reported phishing) | 751 | 488 | 16 |
-| tweetfeed, one month (reported phishing) | 795 | 73 | 11 |
-| Tranco ranks 100,001 to 200,000 (popular sites) | 100,000 | 87 | 0 false alarms |
+| 24 December 2026 | v0.1 | v0.2 |
+|---|--:|--:|
+| Reported phishing, 17,441 owners: caught | 168 | 205 |
+| missed | 17,273 | 17,236 |
+| of those, hosted names that use a brand: caught | 0 of 71 | 37 of 90 |
+| Popular hosted names, 54,391: false alarms | 3 | 5 |
+| Popular sites, 799,683: alerts | 1 | 1 |
+| New alerts in one day of certificates (23 December) | 59 | 177 |
+| labelled likely / unclear / false | 51 / 3 / 5 | 127 / 22 / 28 |
 
-"Noticed" means a rule matched the name, at any score. Few noticed names reach the
-alert score. In phishunt, 459 records were noticed and 16 alerted: 260 of the misses
-sit on a hosting platform, where there is no age or mail record to add points, 133
-had a name too weak to look up, 42 were older than 30 days, 4 had no registry date
-and 4 were recent but under 60. **The cutoff nearly shuts out free hosting.**
+**v0.2 finds about 2.5 times as many likely copies a day, and is wrong more often**: 28
+false alarms in 177 alerts, against 5 in 59. Most of the new ones are developers'
+projects on free hosting that mention a brand. It still misses almost 99% of reported
+phishing, because most of it never names a brand.
 
-phishunt is partly built from certificate logs, so it favours name matches.
-
-### One day of certificates, 22 December 2026
-
-37.6 million log entries, 13,954 domains noticed, 797 lookups (1 failed), 81 alerts.
-
-| Hand label, from the name and facts only | Alerts |
-|---|--:|
-| likely copying the brand | 65 |
-| unclear | 12 |
-| false alarm | 4 |
-
-No site was visited, so none is proven, and the labels were made by the same hand as
-the rules. 2,822 noticed domains had no registry to ask for a date, nearly all of
-them under `.ph`. Two registries stopped answering during the run.
+- The phishing names are tweetfeed and PhishTank reports from the six months before the
+  test. The lists are not checked by hand and hold some mistakes.
+- The popular names are Tranco ranks 200,001 to 1,000,000 and Cisco Umbrella's top million.
+- The day's labels come from the names and facts only, by the author of the rules. No
+  site was visited, so none is proven.
+- v0.2 lost one likely copy that v0.1 caught: a letters-only look-alike of Microsoft in
+  the middle of a long word. The same rule is what keeps `rosaliegroup` from matching Allegro.
+- One registry refused lookups and one timed out, so a few names had no age. This
+  affected both versions alike.
 
 MIT licence. The Public Suffix List in `data/` is MPL 2.0 (publicsuffix.org); the
 registry list is published by IANA.
