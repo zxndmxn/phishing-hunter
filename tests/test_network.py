@@ -10,7 +10,7 @@ import dns.resolver
 
 from phishing_hunter import cli, ctlog
 from phishing_hunter.lookups import Lookups
-from phishing_hunter.pace import Breaker, Pace, Stop
+from phishing_hunter.pace import Breaker, Pace, Retries, Stop
 
 
 class Clock:
@@ -37,7 +37,8 @@ class Server:
     """Stands in for HTTPSConnection: answers from a dict of path -> bytes."""
 
     def __init__(self, files, fail=None):
-        self.files, self.fail, self.connects, self.asked = files, fail, 0, []
+        self.files, self.connects, self.asked = files, 0, []
+        self.fail = list(fail or [])        # one error for each request, then answers
 
     def __call__(self, host, timeout):
         return self
@@ -51,7 +52,7 @@ class Server:
     def request(self, method, path, headers):
         self.asked.append(path)
         if self.fail:
-            raise self.fail
+            raise self.fail.pop(0)
 
     def getresponse(self):
         body = self.files.get(self.asked[-1])
@@ -92,7 +93,10 @@ class Pacing(unittest.TestCase):
 
 class Reading(unittest.TestCase):
     def log(self, server):
-        return ctlog.Log("https://log.test/x/", pace=fast(), connect=server)
+        clock = Clock()
+        self.slept = clock.slept
+        return ctlog.Log("https://log.test/x/", pace=fast(), connect=server,
+                         retries=Retries(clock=clock.time, sleep=clock.sleep))
 
     def test_tile_path(self):
         self.assertEqual(ctlog.tile_path(5), "005")
@@ -105,22 +109,46 @@ class Reading(unittest.TestCase):
         log.entries(1)
         self.assertEqual(server.connects, 1)
 
-    def test_stops_at_the_first_error(self):
-        for server in (Server({}), Server({}, fail=ConnectionResetError())):
-            with self.assertRaises(Stop):
-                self.log(server).get("checkpoint")
-            self.assertEqual(len(server.asked), 1)
+    def test_one_second_try_after_a_wait(self):
+        server = Server({"/x/a": b"body"}, fail=[TimeoutError()])
+        self.assertEqual(self.log(server).get("a"), b"body")
+        self.assertEqual((len(server.asked), server.connects, self.slept), (2, 2, [30]))
+
+    def test_stops_at_the_second_failure_of_a_file(self):
+        server = Server({"/x/a": b"body"}, fail=[TimeoutError(), ConnectionResetError()])
+        with self.assertRaises(Stop):
+            self.log(server).get("a")
+        self.assertEqual(len(server.asked), 2)
+
+    def test_an_error_answer_is_never_retried(self):
+        server = Server({})
+        with self.assertRaises(Stop):
+            self.log(server).get("a")
+        self.assertEqual((len(server.asked), self.slept), (1, []))
+
+    def test_six_retries_an_hour(self):
+        clock = Clock()
+        retries = Retries(clock=clock.time, sleep=clock.sleep)
+        for _ in range(6):
+            retries.wait("x")
+        with self.assertRaises(Stop):
+            retries.wait("x")
+        clock.now = 3601                    # the first one is now over an hour old
+        retries.wait("x")
+        self.assertEqual(retries.total, 7)
 
     def test_scan_keeps_the_day_and_can_go_on_later(self):
-        state = {"first": 0, "next": 0, "last": 2, "certs": 0, "names": 0, "unreadable": 0, "hits": {}}
+        state = {"first": 0, "next": 0, "last": 2, "certs": 0, "names": 0, "unreadable": 0, "kept": {}}
         first = {"/x/tile/names/000": tile((5, ["netfllx-help.com"]), (15, ["paypa1-secure.com", "*.paypa1-secure.com"]))}
         with self.assertRaises(Stop):
             ctlog.scan(self.log(Server(first)), 10, 20, state, lambda: None)
         self.assertEqual(state["next"], 1)
         rest = {"/x/tile/names/001": tile((16, ["www.paypa1-secure.com"]), (25, ["netfllx-help.com"]))}
         ctlog.scan(self.log(Server(rest)), 10, 20, state, lambda: None)
-        self.assertEqual(list(state["hits"]), ["paypa1-secure.com"])
-        self.assertEqual(state["hits"]["paypa1-secure.com"]["seen"], 15)
+        self.assertEqual(state["kept"], {"paypa1-secure.com": 15, "www.paypa1-secure.com": 16})
+        best = cli._best(state["kept"])
+        self.assertEqual([(d, m.host, seen) for d, (m, seen) in best.items()],
+                         [("paypa1-secure.com", "paypa1-secure.com", 15)])
         self.assertEqual(state["certs"], 2)
 
     def test_merge_refuses_an_unfinished_day(self):

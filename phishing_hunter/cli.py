@@ -12,7 +12,7 @@ from pathlib import Path
 from . import __version__, ctlog, evaluate, freeze, report
 from .agent import Recorded
 from .lookups import Lookups
-from .pace import Stop
+from .pace import Retries, Stop
 from .rules import match
 from .score import assess
 
@@ -39,12 +39,12 @@ def _day(text):
 def scan(day, folder, logs=ctlog.LOGS):
     start = int(day.timestamp() * 1000)
     end = start + 86_400_000
-    problems = {}
+    problems, retries = {}, Retries()        # one allowance for both logs
 
     def read(name, url):
         path = folder / f"{name}.json"
         state = _read(path, {})
-        log = ctlog.Log(url)
+        log = ctlog.Log(url, retries=retries)
         begun = time.monotonic()
         try:
             ctlog.scan(log, start, end, state, lambda: _write(path, state))
@@ -56,7 +56,7 @@ def scan(day, folder, logs=ctlog.LOGS):
             log.conn.close()
         done = state.get("next", 0) - state.get("first", 0)
         print(f"{name}: {done} of {state.get('last', 0) - state.get('first', 0)} files, "
-              f"{state.get('certs', 0):,} log entries, {len(state.get('hits', {}))} domains matched, "
+              f"{state.get('certs', 0):,} log entries, {len(state.get('kept', {}))} names kept, "
               f"{log.bytes / 1e6:.0f} MB, {log.connections} connection(s), "
               f"{time.monotonic() - begun:.0f} s", flush=True)
 
@@ -65,35 +65,48 @@ def scan(day, folder, logs=ctlog.LOGS):
         t.start()
     for t in threads:
         t.join()
+    print(f"{retries.total} second tries used")
     for name, why in problems.items():
         print(f"{name} STOPPED: {why}\nRun the same command to go on from there.", file=sys.stderr)
     return 2 if problems else 0
 
 
 def _merged(folder):
-    hits = {}
-    for name in ctlog.LOGS:
-        state = _read(folder / f"{name}.json", None)
+    """{name: first seen} from every log."""
+    kept = {}
+    for log in ctlog.LOGS:
+        state = _read(folder / f"{log}.json", None)
         if state is None or "last" not in state or state["next"] < state["last"]:
-            raise Stop(f"the {name} log has not been read to the end; run scan first")
-        for domain, hit in state["hits"].items():
-            old = hits.get(domain)
-            seen = min(hit["seen"], old["seen"]) if old else hit["seen"]
-            if old is None or hit["points"] > old["points"]:
-                hits[domain] = dict(hit)
-            hits[domain]["seen"] = seen
-    return hits
+            raise Stop(f"the {log} log has not been read to the end; run scan first")
+        if "kept" not in state:
+            raise Stop("this day was read by an older version; run scan again in a new folder")
+        for name, when in state["kept"].items():
+            kept[name] = min(when, kept.get(name, when))
+    return kept
+
+
+def _best(kept):
+    """{domain: (strongest match, first seen)}: one entry for each owner."""
+    best = {}
+    for name in sorted(kept):
+        found = match(name)
+        if found is None:
+            continue
+        old = best.get(found.domain)
+        seen = min(kept[name], old[1]) if old else kept[name]
+        best[found.domain] = (found if old is None or found.points > old[0].points else old[0], seen)
+    return best
 
 
 def check(folder):
     records_path = folder / "records.json"
     records = _read(records_path, {})
-    todo = sorted(((d, h) for d, h in _merged(folder).items() if d not in records),
-                  key=lambda item: -item[1]["points"])
+    todo = sorted(((d, *found) for d, found in _best(_merged(folder)).items() if d not in records),
+                  key=lambda item: -item[1].points)
     look = Lookups()
     try:
-        for i, (domain, hit) in enumerate(todo, 1):
-            records[domain] = assess(match(hit["host"]), hit["seen"], look)
+        for i, (domain, found, seen) in enumerate(todo, 1):
+            records[domain] = assess(found, seen, look)
             if i % 25 == 0:
                 _write(records_path, records)
     finally:

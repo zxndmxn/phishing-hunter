@@ -10,8 +10,8 @@ import zlib
 from urllib.parse import urlsplit
 
 from . import __version__
-from .names import clean
-from .pace import Pace, Stop
+from .names import clean, split
+from .pace import Pace, Retries, Stop
 from .rules import match, worth_a_look
 
 LOGS = {
@@ -19,7 +19,7 @@ LOGS = {
     "willow": "https://mon.willow.ct.letsencrypt.org/2027h1/",
 }
 PER_MINUTE = 1200        # requests to one log, over one connection
-MAX_RECONNECTS = 60      # a server may close a long-lived connection politely
+MAX_RECONNECTS = 150     # the logs close a connection politely after about 1,000 files
 MAX_FILE = 8 * 1024 * 1024
 
 
@@ -30,18 +30,37 @@ def tile_path(n):
     return path
 
 
-class Log:
-    """One log over one reused connection. Any error stops the run."""
+class Dropped(Exception):
+    """The connection failed before a whole answer arrived."""
 
-    def __init__(self, url, pace=None, connect=http.client.HTTPSConnection):
+
+class Log:
+    """One log over one reused connection.
+
+    A file whose connection fails gets one second try, after a wait. A second failure,
+    or any answer other than HTTP 200, stops the run.
+    """
+
+    def __init__(self, url, pace=None, connect=http.client.HTTPSConnection, retries=None):
         parts = urlsplit(url)
         self.base = parts.path
         self.conn = connect(parts.netloc, timeout=20)
         self.conn.auto_open = 0          # never reconnect behind our back
         self.pace = pace or Pace(PER_MINUTE)
+        self.retries = retries or Retries()
         self.open, self.connections, self.bytes = False, 0, 0
 
     def get(self, path):
+        try:
+            return self._get(path)
+        except Dropped as error:
+            self.retries.wait(str(error))
+        try:
+            return self._get(path)
+        except Dropped as error:
+            raise Stop(f"{error} (second failure for this file)") from None
+
+    def _get(self, path):
         self.pace.wait()
         try:
             if not self.open:
@@ -58,7 +77,7 @@ class Log:
         except (OSError, http.client.HTTPException) as error:
             self.conn.close()
             self.open = False
-            raise Stop(f"{path}: {type(error).__name__}: {error}") from None
+            raise Dropped(f"{path}: {type(error).__name__}: {error}") from None
         if closing:
             self.conn.close()
             self.open = False
@@ -109,7 +128,7 @@ class Log:
 
 
 def scan(log, start, end, state, save, every=500):
-    """Read files from start time to end time and collect name matches.
+    """Read files from start time to end time and keep the names worth scoring.
 
     state is a plain dict that save() writes out, so a stopped run can go on later.
     """
@@ -117,7 +136,7 @@ def scan(log, start, end, state, save, every=500):
         full = log.full_tiles()
         first = max(log.first_tile_at(start, full) - 1, 0)
         last = min(log.first_tile_at(end, full) + 1, full)
-        state.update(first=first, next=first, last=last, certs=0, names=0, unreadable=0, hits={})
+        state.update(first=first, next=first, last=last, certs=0, names=0, unreadable=0, kept={})
     try:
         while state["next"] < state["last"]:
             entries, bad = log.entries(state["next"])
@@ -129,10 +148,8 @@ def scan(log, start, end, state, save, every=500):
                 state["names"] += len(names)
                 for raw in names:
                     name = clean(raw)
-                    if name and worth_a_look(name):
-                        found = match(name)
-                        if found:
-                            keep_best(state["hits"], found, when)
+                    if name and worth_keeping(name):
+                        state["kept"][name] = min(when, state["kept"].get(name, when))
             state["next"] += 1
             if (state["next"] - state["first"]) % every == 0:
                 save()
@@ -140,11 +157,9 @@ def scan(log, start, end, state, save, every=500):
         save()
 
 
-def keep_best(hits, found, when):
-    """One entry per registrable domain: its strongest name and first sighting."""
-    old = hits.get(found.domain)
-    seen = min(when, old["seen"]) if old else when
-    if old is None or (found.points, old["host"]) > (old["points"], found.host):
-        hits[found.domain] = {"host": found.host, "points": found.points, "seen": seen}
-    else:
-        old["seen"] = seen
+def worth_keeping(name):
+    """Names that match a brand, and any near miss on a hosting platform.
+
+    Scoring happens later, so a day can be scored again without reading it again.
+    """
+    return worth_a_look(name) and (match(name) is not None or split(name)[3])
