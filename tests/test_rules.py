@@ -1,6 +1,7 @@
 import unittest
 
 from phishing_hunter import names, rules
+from phishing_hunter.score import ALERT
 
 
 class Names(unittest.TestCase):
@@ -50,7 +51,43 @@ class Rules(unittest.TestCase):
 
     def test_points(self):
         self.assertEqual(rules.match("paypa1-secure.com").points, 60)
-        self.assertEqual(rules.match("facebook-login.pages.dev").points, 45)
+        self.assertEqual(rules.match("facebook-login.pages.dev").points, 65)
+
+    def test_accidents(self):
+        for host in ("rosaliegroup.com", "app13.example.com", "servicebayclaims.com"):
+            self.assertIsNone(rules.match(host), host)
+        self.assertIsNone(rules.match("paypay-support.com"))
+        for host, brand in (("aliegro-oferta.com", "allegro"), ("paypai22.com", "paypal"),
+                            ("accountprotectionmicros0ft.com", "microsoft"), ("mlcrosoftteam.com", "microsoft")):
+            self.assertEqual(self.ids(host), (brand, ["lookalike"] + ["lure"] * ("account" in host)), host)
+
+
+class Hosted(unittest.TestCase):
+    """On a platform the visitor's own part of the name has to reach the cutoff alone."""
+
+    def points(self, host):
+        found = rules.match(host)
+        return found.points if found else 0
+
+    def test_brand_with_a_lure_alerts(self):
+        for host in ("coinbase-help-log.pages.dev", "facebooklogin123.blogspot.com", "netfilx.pages.dev",
+                     "help-coinbas-eng.pages.dev", "mail.verification-amaz0n-u8aw2.192-0-2-1.cpanel.site",
+                     "instagram-change-password.weebly.com", "facebook.com.login.duckdns.org"):
+            self.assertGreaterEqual(self.points(host), ALERT, host)
+
+    def test_brand_alone_does_not(self):
+        for host in ("facebook-three-xi.vercel.app", "netflixbymanoj.vercel.app", "cache.netflix.com.qzz.io",
+                     "lcloud.pages.dev", "app13.pages.dev"):
+            self.assertLess(self.points(host), ALERT, host)
+
+    def test_platform_and_project_names_do_not(self):
+        for host in ("someone-gmail-com-s-account.workers.dev", "google-oauth-relay.pages.dev",
+                     "github-badge.securityfan.workers.dev", "netflix-login-clone.vercel.app"):
+            self.assertLess(self.points(host), ALERT, host)
+
+    def test_each_customer_is_an_owner(self):
+        self.assertEqual(names.split("shop.weebly.com")[1:], ("shop.weebly.com", "weebly.com", True))
+        self.assertEqual(names.split("a.my.canva.site")[1], "a.my.canva.site")
 
 
 if __name__ == "__main__":

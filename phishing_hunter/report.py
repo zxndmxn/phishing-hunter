@@ -18,7 +18,7 @@ def one(record, client=None):
     lines = [f"{defang(record['host'])}   {record['score']}/100   looks like: {record['brand']}"]
     points = [f["points"] for f in record["facts"]]
     for i, (id, text) in enumerate(numbered(record).items()):
-        mark = f"+{points[i]}" if i < len(points) else ""
+        mark = f"{points[i]:+}" if i < len(points) else ""
         lines.append(f"  {mark:>4} {id:<3} {text}")
     said = explain(record, client)
     if "answer" in said:

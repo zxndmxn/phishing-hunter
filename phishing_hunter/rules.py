@@ -7,14 +7,27 @@ from .brands import BRANDS
 from .names import decode, fold, shape, split
 
 IMITATES, WHOLE, TYPO, INSIDE = 45, 25, 25, 20
-LURE_WORD, FREE_HOSTING = 15, 5
+LURE_WORD = 15
+# On a hosting platform the age and mail records belong to the platform, so the part
+# the visitor chose has to carry the score alone.
+CHOSEN, CHOSEN_LURE, PROJECT = 15, 25, -25
 
 LURES = ("login logon signin secur verif account support help update confirm unlock billing "
          "payment wallet recover alert service konto refund suspend auth 2fa kyc claim bonus "
          "reward").split()
 _LURE = re.compile("|".join(LURES))
-# Real words one letter away from a brand.
-_NOT_TYPOS = {"finance", "allegra", "allegri", "payal"}
+_CHOSEN_LURE = re.compile("|".join(LURES + ["password", "passwort", "log-in", "sign-in", "register", "airdrop"])
+                          .replace("auth", "(?<!o)auth"))
+# Words that mark a developer's own project, such as google-oauth-relay.
+_PROJECT = set("api badge bot clone demo dev dummy example mcp oauth oauth2 proxy relay sdk template "
+               "test tutorial webhook worker".split())
+# Names a platform makes up itself: Cloudflare turns someone@gmail.com into
+# someone-gmail-com-s-account, and Snowflake ends its hosts in -account.
+_MADE_UP = re.compile(r".+-s-account|.+-(?:az|aws|gcp)-.+-account")
+# Real words and companies one letter away from a brand.
+_NOT_TYPOS = {"finance", "allegra", "allegri", "payal", "paypay"}
+# Ordinary words that hold a brand, or a look-alike of one, by accident.
+_HARMLESS = re.compile("egroup|servicebay")
 _LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789-"
 
 
@@ -48,6 +61,7 @@ for _b in BRANDS:
         for _t in _edits(_b.name):
             if _t not in _NOT_TYPOS:
                 TYPOS.setdefault(_t, _b.name)
+_WHOLE = {b.name for b in BRANDS if b.whole}
 OFFICIAL = {d for b in BRANDS for d in b.domains}
 _NEAR = {b.name: re.compile(f"(?:{'|'.join(LURES)}){b.name}|{b.name}(?:{'|'.join(LURES)})") for b in BRANDS}
 _REAL = {b.name: re.compile(r"(?:^|[.-])(?:" + "|".join(map(re.escape, b.domains)) + r")(?=[.-])")
@@ -65,6 +79,21 @@ def worth_a_look(name):
             or any(t in TYPOS for t in (*name.split("."), *_SPLIT.split(name))))
 
 
+def _letters_only(token, name):
+    """Where a look-alike made with letters alone (i for l, rn for m) starts and ends, or None."""
+    text = token.replace("i", "l").replace("rn", "m").replace("vv", "w")
+    at = text.find(shape(name)) if text.isascii() else -1
+    return None if at < 0 else (at == 0, at + len(shape(name)) == len(text))
+
+
+def _by_accident(token, name):
+    """Is this look-alike more likely an ordinary word, or a word with a number?"""
+    if fold(token) == shape(name) and re.fullmatch(r"[a-z]+\d{2,}", token):     # app13 is not apple
+        return True
+    edges = _letters_only(token, name)
+    return edges is not None and not any(edges)              # rosaliegroup is not allegro
+
+
 def _sign(brand, front, main, tokens, text):
     """The strongest sign that a name imitates one brand: (id, points, reason)."""
     name = brand.name
@@ -74,10 +103,10 @@ def _sign(brand, front, main, tokens, text):
         return "real-inside", IMITATES, f"a real {name} domain is written inside the name"
     want = shape(name)
     for t in tokens:
-        if len(name) >= 5 and t != name and fold(t) == want:
+        if len(name) >= 5 and t != name and fold(t) == want and not _by_accident(t, name):
             return "lookalike", IMITATES, f'"{t}" uses look-alike characters for {name}'
     for t in tokens:
-        if len(name) >= 6 and not brand.whole and name not in t and want in fold(t):
+        if len(name) >= 6 and not brand.whole and name not in t and want in fold(t) and not _by_accident(t, name):
             return "lookalike", IMITATES, f'"{t}" holds a look-alike spelling of {name}'
     if name in tokens:
         return "whole-word", WHOLE, f'"{name}" stands as a word of its own'
@@ -92,6 +121,28 @@ def _sign(brand, front, main, tokens, text):
     return None
 
 
+def _chosen(name, sign, labels, ending):
+    """Further reasons from the labels that a customer chose on a hosting platform."""
+    if sign[0] == "real-inside":            # the copied domain spans labels, so look at all of them
+        label = ".".join(labels)
+    else:
+        spelled = sign[2].split('"')[1]     # the text that gave the sign away
+        label = next(x for x in labels if spelled in x)
+    out = []
+    # A tunnel often carries a real host name and nothing else, and "lcloud" can be
+    # someone's own name, so neither counts as chosen to deceive without a lure word.
+    plain = sign[0] == "lookalike" and name in _WHOLE and _letters_only(spelled, name) is not None
+    if sign[0] != "real-inside" and not plain:
+        out.append(("chosen", CHOSEN, f"the visitor chose this name on {ending}"))
+    lure = _CHOSEN_LURE.search(label.replace(name, " "))
+    if lure:
+        out.append(("lure", CHOSEN_LURE, f'lure word next to it: "{lure[0]}"'))
+    project = sorted(_PROJECT & set(re.split(r"[.-]", label)))
+    if project:
+        out.append(("project", PROJECT, f'reads like a developer\'s project: "{project[0]}"'))
+    return out
+
+
 def match(host):
     """The best brand match for a cleaned host name, or None."""
     front, domain, ending, hosted = split(host)
@@ -99,6 +150,11 @@ def match(host):
         return None
     # A platform's own suffix can be a brand's domain, as with github.io.
     labels = [decode(x) for x in (*front, domain[:-len(ending) - 1])]
+    labels = [_HARMLESS.sub("-", x) for x in labels]
+    if hosted:
+        labels = [x for x in labels if not _MADE_UP.fullmatch(x)]
+        if not labels:
+            return None
     front_text, main = ".".join(labels[:-1]), labels[-1]
     tokens = list(dict.fromkeys(t for x in labels for t in (x, *x.split("-")) if t))
     text = ".".join(labels) + "." + ending
@@ -110,10 +166,10 @@ def match(host):
     if best is None:
         return None
     name, sign = best
+    if hosted:
+        return Match(host, domain, ending, True, name, tuple([sign] + _chosen(name, sign, labels, ending)))
     reasons = [sign]
-    lure = _LURE.search((".".join(labels) + ("" if hosted else "." + ending)).replace(name, " "))
+    lure = _LURE.search((".".join(labels) + "." + ending).replace(name, " "))
     if lure:
         reasons.append(("lure", LURE_WORD, f'lure word: "{lure[0]}"'))
-    if hosted:
-        reasons.append(("free-hosting", FREE_HOSTING, f"a customer name on {ending}"))
-    return Match(host, domain, ending, hosted, name, tuple(reasons))
+    return Match(host, domain, ending, False, name, tuple(reasons))

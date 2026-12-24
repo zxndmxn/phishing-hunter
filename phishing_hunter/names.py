@@ -7,6 +7,15 @@ from pathlib import Path
 
 DATA = Path(__file__).parent / "data"
 
+# Platforms that give each customer a name but are not on the Public Suffix List.
+PLATFORMS = """
+000webhostapp.com byethost.com canva.site ghost.io glitch.me godaddysites.com great-site.net
+hostingersite.com hs-sites.com hubspotpagebuilder.com infinityfreeapp.com jimdosite.com
+lovestoblog.com my.canva.site mybluehost.me mystrikingly.com nip.io page.link rf.gd site123.me
+strikingly.com temporary.site tumblr.com ukit.me webador.com webwave.dev weebly.com
+weeblysite.com wordpress.com wpcomstaging.com zapier.app
+""".split()
+
 # Cyrillic and Greek letters drawn like Latin ones, from phishing-detector.
 _LOOKALIKE = str.maketrans("аеорсухіјѕԁԛԝһӏɡαοερνιɑ", "aeopcyxijsdqwhlgaoepvia")
 # One shape per group: i, l and 1 are easy to confuse, as are 0 and o, 3 and e, 5 and s.
@@ -62,7 +71,7 @@ def _suffixes():
             key = ".".join(p if p.isascii() else "xn--" + p.encode("punycode").decode()
                            for p in line.split("."))
             rules[key] = private
-    return rules
+    return rules | dict.fromkeys(PLATFORMS, True)
 
 
 def split(host):
