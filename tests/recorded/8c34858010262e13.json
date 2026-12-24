@@ -1,0 +1,27 @@
+{
+ "verdict": "likely imitation",
+ "why": [
+  {
+   "text": "The brand name is spelled with a look-alike letter and paired with a help lure.",
+   "facts": [
+    "F1",
+    "F2"
+   ]
+  },
+  {
+   "text": "The domain was registered days before the certificate and accepts mail.",
+   "facts": [
+    "F3",
+    "F4"
+   ]
+  }
+ ],
+ "doubt": [
+  {
+   "text": "Nobody has visited the site, so its purpose is not proven.",
+   "facts": [
+    "F5"
+   ]
+  }
+ ]
+}
