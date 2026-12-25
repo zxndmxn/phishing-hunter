@@ -86,6 +86,9 @@ An owner is one registered domain, or one customer of a hosting platform.
 
 ### v0.2 against v0.3
 
+**v0.3 was accepted on 25 December 2026, with the one lost DHL name.** Its rules stay frozen.
+What comes next is in [ROADMAP.md](ROADMAP.md).
+
 The goal, set before the test: false alarms under 10% of alerts, and no fewer likely
 copies than v0.2.
 
