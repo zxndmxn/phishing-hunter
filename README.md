@@ -20,7 +20,7 @@ python3 -m venv .venv && .venv/bin/pip install .
 ```
 
 Nothing runs in the background. Each step can be stopped and run again. A full day is
-about 150,000 files and 950 MB; the last one took 2.5 hours.
+about 130,000 to 150,000 files and 850 to 950 MB, and takes one to three hours.
 
 ## Scoring
 
@@ -32,9 +32,11 @@ about 150,000 files and 950 MB; the last one took 2.5 hours.
 | +15 | a lure word such as `login` |
 | +20 / +10 | registered within 7 / 30 days |
 | +10 | accepts mail |
+| -15 | a look-alike spelling registered over five years ago |
 | = 0 | every name server belongs to the brand |
 
-60 or more is an alert.
+60 or more is an alert. Alerts that copy the same brand with nearly the same wording are shown
+as one, with the number of repeats.
 
 On a free hosting platform such as `pages.dev` the age and mail records belong to the
 platform, so the part the visitor chose is scored instead:
@@ -44,23 +46,26 @@ platform, so the part the visitor chose is scored instead:
 | 45 / 25 / 25 / 20 | the same brand signs as above |
 | +15 | the visitor chose it (not given to a real domain copied whole, or to a letters-only look-alike of an ordinary word) |
 | +25 | a lure word in the same label as the brand |
-| -25 | a developer's word such as `oauth`, `demo` or `clone` |
+| -25 | a developer's word such as `oauth`, `webhook` or `clone` |
+| -15 | the only lure is a weak one, such as `help` or `update`, beside an unrelated word |
 
-Names a platform makes up itself, such as `someone-gmail-com-s-account`, are ignored.
+Names a platform makes up itself, such as `someone-gmail-com-s-account`, are ignored. So are
+delivery networks, where the name belongs to whoever owns the real domain.
 
 ## The agent
 
 It gets numbered facts that the code collected, and has no tools. Every sentence it
 writes must cite a fact number; an invented number, a host name or a link gets the
-answer thrown away. **v0.1 has no live model**: it only replays recorded answers
+answer thrown away. **There is no live model yet**: it only replays recorded answers
 (`--recorded tests/recorded`).
 
 ## Network care
 
 One reused connection per certificate log and at most 1,200 requests a minute to each.
 A file whose connection drops gets one second try after 30 seconds, six an hour at
-most for both logs together. After that, or on any error answer, the run stops. Lookups are capped at 60 a minute and stop
-after three network failures in a row.
+most for both logs together. After that, or on any error answer, the run stops.
+Lookups are capped at 60 a minute and stop after three network failures in a row. A
+registry that fails once is not asked again in that run, so its names get no age.
 
 ## Limits
 
@@ -78,6 +83,41 @@ Names and owners in any list or day used while writing the rules were left out. 
 versions scored the same names with the same lookup answers (`tools/compare.py`).
 
 An owner is one registered domain, or one customer of a hosting platform.
+
+### v0.2 against v0.3
+
+The goal, set before the test: false alarms under 10% of alerts, and no fewer likely
+copies than v0.2.
+
+| Certificates of 24 December 2026, new names only | v0.2 | v0.3 |
+|---|--:|--:|
+| Names alerted | 122 | 108 |
+| labelled likely / unclear / false | 87 / 18 / 17 | 86 / 16 / 6 |
+| Alerts after grouping repeats | 106 | 94 |
+| **False alarms, share of alerts** | 14.2% | **6.4%** |
+| False and unclear together | 31.1% | 23.4% |
+
+| Lists | v0.2 | v0.3 |
+|---|--:|--:|
+| Reported phishing, 31,654 owners: caught | 282 | 282 |
+| Popular sites, 577,530: alerts | 0 | 0 |
+
+**The first half of the goal was met and the second was missed by one name.** v0.3 lost a DHL
+copy (`...simdhlupdateloginaccess`), because a short brand in the middle of a word now
+needs a known word before it.
+
+- Labels were given to a shuffled list that did not show the version, but by the author of
+  the rules, from names and facts only. No site was visited, so none is proven.
+- The day was looked up twice. In the first run the `.com` registry dropped a connection
+  and was not asked again, which hid eight names. That run gave 6.9% against 15.2%, and 79
+  likely copies against 80.
+- Grouping goes by wording alone. It put four `outlook.` names on unrelated domains together,
+  which may be separate campaigns.
+- The phishing reports are tweetfeed and PhishTank from January to June 2026 and CERT Polska
+  from December 2026. The popular sites are from the Majestic Million. Few of these names are
+  on free hosting, so the lists say little about the change; the day says more.
+
+### v0.1 against v0.2
 
 | 24 December 2026 | v0.1 | v0.2 |
 |---|--:|--:|
