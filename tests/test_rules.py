@@ -24,14 +24,14 @@ class Rules(unittest.TestCase):
 
     def test_matches(self):
         for host, brand, first in (
-                ("paypa1-secure.com", "paypal", "lookalike"),
-                ("netfllx-help.com", "netflix", "lookalike"),
-                ("netflx-help.com", "netflix", "typo"),
-                ("linkedln-support.com", "linkedin", "lookalike"),
-                ("paypal.com.evil-example.net", "paypal", "real-inside"),
-                ("allegro.pl-oferta1.sbs", "allegro", "real-inside"),
+                ("paypa1-secure.example", "paypal", "lookalike"),
+                ("netfllx-help.example", "netflix", "lookalike"),
+                ("netflx-help.example", "netflix", "typo"),
+                ("linkedln-support.example", "linkedin", "lookalike"),
+                ("paypal.com.evil.example", "paypal", "real-inside"),
+                ("allegro.pl-oferta1.example", "allegro", "real-inside"),
                 ("facebook-login.pages.dev", "facebook", "whole-word"),
-                ("mymicrosoftteam.com", "microsoft", "inside"),
+                ("mymicrosoftteam.example", "microsoft", "inside"),
                 ("chaselogin9.firebaseapp.com", "chase", "inside")):
             with self.subTest(host=host):
                 self.assertTrue(rules.worth_a_look(host))
@@ -39,7 +39,7 @@ class Rules(unittest.TestCase):
                 self.assertEqual((brand_found, ids[0]), (brand, first))
 
     def test_punycode_lookalike(self):
-        host = "xn--" + "pаypal".encode("punycode").decode() + ".com"     # Cyrillic a
+        host = "xn--" + "pаypal".encode("punycode").decode() + ".example"     # Cyrillic a
         self.assertTrue(rules.worth_a_look(host))
         self.assertEqual(self.ids(host)[0], "paypal")
 
@@ -50,16 +50,16 @@ class Rules(unittest.TestCase):
                 self.assertIsNone(rules.match(host))
 
     def test_points(self):
-        self.assertEqual(rules.match("paypa1-secure.com").points, 60)
+        self.assertEqual(rules.match("paypa1-secure.example").points, 60)
         self.assertEqual(rules.match("facebook-login.pages.dev").points, 65)
 
     def test_accidents(self):
-        for host in ("rosaliegroup.com", "app13.example.com", "servicebayclaims.com"):
+        for host in ("rosaliegroup.com", "app13.example.com", "servicebayclaims.example"):
             self.assertIsNone(rules.match(host), host)
-        self.assertIsNone(rules.match("paypay-support.com"))
-        for host, brand in (("aliegro-oferta.com", "allegro"), ("paypai22.com", "paypal"),
-                            ("accountprotectionmicros0ft.com", "microsoft"), ("mlcrosoftteam.com", "microsoft"),
-                            ("loginmlcrosoftonline.com", "microsoft"), ("securepaypailogin.com", "paypal")):
+        self.assertIsNone(rules.match("paypay-support.example"))
+        for host, brand in (("aliegro-oferta.example", "allegro"), ("paypai22.example", "paypal"),
+                            ("accountprotectionmicros0ft.example", "microsoft"), ("mlcrosoftteam.example", "microsoft"),
+                            ("loginmlcrosoftonline.example", "microsoft"), ("securepaypailogin.example", "paypal")):
             self.assertEqual(self.ids(host), (brand, ["lookalike"] + ["lure"] * ("account" in host or "login" in host)), host)
 
 
@@ -77,13 +77,13 @@ class Hosted(unittest.TestCase):
             self.assertGreaterEqual(self.points(host), ALERT, host)
 
     def test_brand_alone_does_not(self):
-        for host in ("facebook-three-xi.vercel.app", "netflixbymanoj.vercel.app", "cache.netflix.com.qzz.io",
+        for host in ("facebook-three-xi.vercel.app", "netflixbysomeone.vercel.app", "cache.netflix.com.qzz.io",
                      "lcloud.pages.dev", "app13.pages.dev"):
             self.assertLess(self.points(host), ALERT, host)
 
     def test_platform_and_project_names_do_not(self):
         for host in ("someone-gmail-com-s-account.workers.dev", "google-oauth-relay.pages.dev",
-                     "github-badge.securityfan.workers.dev", "netflix-login-clone.vercel.app"):
+                     "github-badge.someone.workers.dev", "netflix-login-clone.vercel.app"):
             self.assertLess(self.points(host), ALERT, host)
 
     def test_middle_of_a_word(self):
@@ -91,8 +91,8 @@ class Hosted(unittest.TestCase):
         self.assertEqual(self.points("rosaliegroup.pages.dev"), 0)
 
     def test_weak_lure_beside_unrelated_words(self):
-        for host in ("github-gist-updater.pages.dev", "seo-pemula-help-google.pages.dev", "grappleservice.pages.dev",
-                     "solxclaimnow.pages.dev", "securiplan-whatsapp.pages.dev", "googleauth.someone.workers.dev",
+        for host in ("github-gist-updater.pages.dev", "garden-seo-help-google.pages.dev", "grappleservice.pages.dev",
+                     "volxclaimnow.pages.dev", "securigarden-whatsapp.pages.dev", "googleauth.someone.workers.dev",
                      "someone12-outlook-account-3d41a0.workers.dev", "helpamazon.synology.me",
                      "support.apple.com.edgekey.net"):
             self.assertLess(self.points(host), ALERT, host)

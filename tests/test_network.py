@@ -139,16 +139,16 @@ class Reading(unittest.TestCase):
 
     def test_scan_keeps_the_day_and_can_go_on_later(self):
         state = {"first": 0, "next": 0, "last": 2, "certs": 0, "names": 0, "unreadable": 0, "kept": {}}
-        first = {"/x/tile/names/000": tile((5, ["netfllx-help.com"]), (15, ["paypa1-secure.com", "*.paypa1-secure.com"]))}
+        first = {"/x/tile/names/000": tile((5, ["netfllx-help.example"]), (15, ["paypa1-secure.example", "*.paypa1-secure.example"]))}
         with self.assertRaises(Stop):
             ctlog.scan(self.log(Server(first)), 10, 20, state, lambda: None)
         self.assertEqual(state["next"], 1)
-        rest = {"/x/tile/names/001": tile((16, ["www.paypa1-secure.com"]), (25, ["netfllx-help.com"]))}
+        rest = {"/x/tile/names/001": tile((16, ["www.paypa1-secure.example"]), (25, ["netfllx-help.example"]))}
         ctlog.scan(self.log(Server(rest)), 10, 20, state, lambda: None)
-        self.assertEqual(state["kept"], {"paypa1-secure.com": 15, "www.paypa1-secure.com": 16})
+        self.assertEqual(state["kept"], {"paypa1-secure.example": 15, "www.paypa1-secure.example": 16})
         best = cli._best(state["kept"])
         self.assertEqual([(d, m.host, seen) for d, (m, seen) in best.items()],
-                         [("paypa1-secure.com", "paypa1-secure.com", 15)])
+                         [("paypa1-secure.example", "paypa1-secure.example", 15)])
         self.assertEqual(state["certs"], 2)
 
     def test_merge_refuses_an_unfinished_day(self):

@@ -9,7 +9,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import __version__, ctlog, evaluate, freeze, report
+from . import __version__, ctlog, demo, evaluate, freeze, report
 from .agent import Recorded
 from .lookups import Lookups
 from .pace import Retries, Stop
@@ -27,6 +27,11 @@ def _write(path, data):
 
 def _read(path, default):
     return json.loads(path.read_text()) if path.exists() else default
+
+
+def _plain(text):
+    """Error text can quote a server, so drop anything that could steer the terminal."""
+    return "".join(c if c.isprintable() else "?" for c in str(text))
 
 
 def _day(text):
@@ -67,7 +72,7 @@ def scan(day, folder, logs=ctlog.LOGS):
         t.join()
     print(f"{retries.total} second tries used")
     for name, why in problems.items():
-        print(f"{name} STOPPED: {why}\nRun the same command to go on from there.", file=sys.stderr)
+        print(f"{name} STOPPED: {_plain(why)}\nRun the same command to go on from there.", file=sys.stderr)
     return 2 if problems else 0
 
 
@@ -129,12 +134,16 @@ def main(argv=None):
         if name == "report":
             p.add_argument("--top", type=int, default=report.TOP)
             p.add_argument("--recorded", type=Path, help="folder of recorded agent answers")
+    sub.add_parser("demo", help="show the output on made-up names, with no network")
     p = sub.add_parser("measure", help="count misses or false alarms on a labelled list")
     p.add_argument("list", type=Path)
     p.add_argument("--after-freeze", action="store_true", help="only entries added after the rules froze")
     p.add_argument("--skip", type=int, default=0, help="leave out the first N names")
     args = parser.parse_args(argv)
     try:
+        if args.command == "demo":
+            print(demo.run())
+            return 0
         if args.command == "measure":
             if not freeze.intact():
                 print("the rules changed after the freeze; these numbers would not count", file=sys.stderr)
@@ -162,7 +171,7 @@ def main(argv=None):
         print(report.many(list(records.values()), args.top, client))
         return 0
     except Stop as error:
-        print(f"stopped: {error}", file=sys.stderr)
+        print(f"stopped: {_plain(error)}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
         print("stopped by you; run the same command to go on", file=sys.stderr)

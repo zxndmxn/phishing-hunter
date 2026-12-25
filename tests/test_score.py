@@ -12,8 +12,8 @@ SEEN = int(datetime(2026, 12, 23, tzinfo=timezone.utc).timestamp() * 1000)
 
 
 class Look:
-    def __init__(self, exists=True, created="2026-12-20T00:00:00+00:00", status=(), ns=("ns1.example-host.net.",),
-                 a="ok", mx=("10 mx.example-host.net.",), wildcard=False):
+    def __init__(self, exists=True, created="2026-12-20T00:00:00+00:00", status=(), ns=("ns1.host.example.",),
+                 a="ok", mx=("10 mx.host.example.",), wildcard=False):
         self.reg = {"exists": exists, "created": created, "status": list(status)}
         self.ns, self.a, self.mx, self.wildcard = list(ns), a, list(mx), wildcard
 
@@ -30,7 +30,7 @@ class Look:
         return self.wildcard
 
 
-def assess(host="netfllx-help.com", **kw):
+def assess(host="netfllx-help.example", **kw):
     return score.assess(rules.match(host), SEEN, Look(**kw))
 
 
@@ -44,7 +44,7 @@ class Scoring(unittest.TestCase):
         self.assertEqual((r["score"], r["alert"], r["owned"]), (0, False, True))
 
     def test_name_server_that_only_ends_like_the_brand(self):
-        self.assertFalse(assess(ns=("ns.evilnetflix.com.",))["owned"])
+        self.assertFalse(assess(ns=("ns.evilnetflix.example.",))["owned"])
 
     def test_registered_but_not_resolving_is_possibly_blocked(self):
         for kw in ({"a": "missing"}, {"a": "blocked"}):
@@ -61,9 +61,9 @@ class Scoring(unittest.TestCase):
 
 
     def test_held_for_years(self):
-        old = assess("lcloud-help.com", created="2014-01-01T00:00:00+00:00")
+        old = assess("lcloud-help.example", created="2014-01-01T00:00:00+00:00")
         self.assertFalse(old["alert"])
-        self.assertTrue(assess("lcloud-help.com")["alert"])
+        self.assertTrue(assess("lcloud-help.example")["alert"])
 
 
 class Campaigns(unittest.TestCase):
@@ -80,8 +80,8 @@ class Campaigns(unittest.TestCase):
 class Reporting(unittest.TestCase):
     def test_no_clickable_name(self):
         text = report.many([assess(), assess("facebook-login-help.pages.dev")])
-        self.assertIn("netfllx-help[.]com", text)
-        for bad in ("netfllx-help.com", "pages.dev", "http"):
+        self.assertIn("netfllx-help[.]example", text)
+        for bad in ("netfllx-help.example", "pages.dev", "http"):
             self.assertNotIn(bad, text)
 
     def test_recorded_answer(self):
@@ -106,12 +106,12 @@ class Reporting(unittest.TestCase):
     def test_request_has_no_tools_and_no_clickable_name(self):
         req = agent.request(assess())
         self.assertNotIn("tools", req)
-        self.assertNotIn("netfllx-help.com", json.dumps(req))
+        self.assertNotIn("netfllx-help.example", json.dumps(req))
 
 
 class Measuring(unittest.TestCase):
     def test_counts(self):
-        names = {"netfllx-help.com": "2026-12-23T00:00:00", "example.org": ""}
+        names = {"netfllx-help.example": "2026-12-23T00:00:00", "example.org": ""}
         result = evaluate.measure(names, SEEN, lambda m, seen: score.assess(m, seen, Look()))
         self.assertEqual((result["names"], result["noticed"], result["alerted"]), (2, 1, 1))
 

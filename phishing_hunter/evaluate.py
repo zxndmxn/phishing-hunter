@@ -1,4 +1,4 @@
-"""Count misses and false alarms on labelled names. See README for the lists."""
+"""Count misses and false alarms on labelled names. See docs/MEASURING.md for the lists."""
 
 import csv
 import io
