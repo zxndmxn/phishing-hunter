@@ -58,8 +58,9 @@ class Rules(unittest.TestCase):
             self.assertIsNone(rules.match(host), host)
         self.assertIsNone(rules.match("paypay-support.com"))
         for host, brand in (("aliegro-oferta.com", "allegro"), ("paypai22.com", "paypal"),
-                            ("accountprotectionmicros0ft.com", "microsoft"), ("mlcrosoftteam.com", "microsoft")):
-            self.assertEqual(self.ids(host), (brand, ["lookalike"] + ["lure"] * ("account" in host)), host)
+                            ("accountprotectionmicros0ft.com", "microsoft"), ("mlcrosoftteam.com", "microsoft"),
+                            ("loginmlcrosoftonline.com", "microsoft"), ("securepaypailogin.com", "paypal")):
+            self.assertEqual(self.ids(host), (brand, ["lookalike"] + ["lure"] * ("account" in host or "login" in host)), host)
 
 
 class Hosted(unittest.TestCase):
@@ -84,6 +85,23 @@ class Hosted(unittest.TestCase):
         for host in ("someone-gmail-com-s-account.workers.dev", "google-oauth-relay.pages.dev",
                      "github-badge.securityfan.workers.dev", "netflix-login-clone.vercel.app"):
             self.assertLess(self.points(host), ALERT, host)
+
+    def test_middle_of_a_word(self):
+        self.assertGreaterEqual(self.points("loginmlcrosoftonlineauthentication.pages.dev"), ALERT)
+        self.assertEqual(self.points("rosaliegroup.pages.dev"), 0)
+
+    def test_weak_lure_beside_unrelated_words(self):
+        for host in ("github-gist-updater.pages.dev", "seo-pemula-help-google.pages.dev", "grappleservice.pages.dev",
+                     "solxclaimnow.pages.dev", "securiplan-whatsapp.pages.dev", "googleauth.someone.workers.dev",
+                     "someone12-outlook-account-3d41a0.workers.dev", "helpamazon.synology.me",
+                     "support.apple.com.edgekey.net"):
+            self.assertLess(self.points(host), ALERT, host)
+
+    def test_misspelt_and_plain_fillers_still_alert(self):
+        for host in ("help-coinbas-exttnsion.pages.dev", "bill-account-netflix-dashboard.pages.dev",
+                     "microsoft-customer-support.pages.dev", "securechaseauth-sms.pages.dev",
+                     "securing-netflix.pages.dev"):
+            self.assertGreaterEqual(self.points(host), ALERT, host)
 
     def test_each_customer_is_an_owner(self):
         self.assertEqual(names.split("shop.weebly.com")[1:], ("shop.weebly.com", "weebly.com", True))

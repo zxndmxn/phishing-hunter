@@ -4,7 +4,7 @@ import hashlib
 from pathlib import Path
 
 HERE = Path(__file__).parent
-FILES = ("brands.py", "names.py", "rules.py", "score.py", "data/public_suffix_list.dat")
+FILES = ("brands.py", "names.py", "rules.py", "score.py", "campaigns.py", "data/public_suffix_list.dat")
 MARK = HERE / "data" / "FROZEN"
 
 

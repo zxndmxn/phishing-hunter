@@ -5,7 +5,8 @@ from datetime import datetime, timezone
 from .brands import BRANDS, NAME_SERVERS
 
 ALERT = 60
-NEW_WEEK, NEW_MONTH, MAIL = 20, 10, 10
+NEW_WEEK, NEW_MONTH, MAIL, LONG_HELD = 20, 10, 10, -15
+YEARS = 5 * 365
 _OWN = {b.name: tuple("." + d for d in (*b.domains, *NAME_SERVERS.get(b.name, ()))) for b in BRANDS}
 
 
@@ -20,7 +21,7 @@ def assess(match, seen, look):
     facts = [{"id": i, "points": p, "text": t} for i, p, t in match.reasons]
     unknown = []
     out = {"host": match.host, "domain": match.domain, "brand": match.brand, "seen": seen,
-           "presence": "not checked", "owned": False}
+           "label": match.label, "presence": "not checked", "owned": False}
 
     def add(id, points, text):
         facts.append({"id": id, "points": points, "text": text})
@@ -47,6 +48,8 @@ def assess(match, seen, look):
     if reg["created"]:
         days = _age(reg["created"], seen)
         points = NEW_WEEK if days <= 7 else NEW_MONTH if days <= 30 else 0
+        if days > YEARS and match.reasons[0][0] == "lookalike":
+            points = LONG_HELD          # a short name that only looks like the brand, held for years
         add("age", points, f"registered {reg['created'][:10]}, {days} days before this certificate")
     else:
         unknown.append("registration date: " + reg.get("why", "the registry gives none"))

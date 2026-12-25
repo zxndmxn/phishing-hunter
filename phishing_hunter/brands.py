@@ -66,7 +66,9 @@ BRANDS = (
     _brand("icloud", "icloud.com apple.com", whole=True),
     _brand("google", _on("google", _GOOGLE, "google.org", "google-analytics.com", "youtube.com"), whole=True),
     _brand("gmail", "gmail.com google.com", whole=True),
-    _brand("microsoft", "microsoft.com microsoftonline.com live.com office.com azure.com"),
+    _brand("microsoft", "microsoft.com microsoftonline.com live.com office.com azure.com "
+           # Defender for Cloud Apps puts these behind other sites' names.
+           "mcas.ms admin-mcas.ms mcas-gov.ms admin-mcas-gov.ms mcas-df-gov.ms mcas-gov.us admin-mcas-gov.us"),
     _brand("office365", "office365.com office.com microsoft.com"),
     _brand("outlook", "outlook.com live.com office.com microsoft.com", whole=True),
     _brand("amazon", _on("amazon", _AMAZON, "amazon.science", "amazon-adsystem.com",

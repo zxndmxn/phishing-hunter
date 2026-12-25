@@ -5,7 +5,7 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
-from phishing_hunter import agent, evaluate, report, rules, score
+from phishing_hunter import agent, campaigns, evaluate, report, rules, score
 
 RECORDED = Path(__file__).parent / "recorded"
 SEEN = int(datetime(2026, 12, 23, tzinfo=timezone.utc).timestamp() * 1000)
@@ -58,6 +58,23 @@ class Scoring(unittest.TestCase):
     def test_wildcard_ending_proves_nothing(self):
         r = assess(wildcard=True)
         self.assertEqual((r["presence"], r["score"]), ("unknown", 80))
+
+
+    def test_held_for_years(self):
+        old = assess("lcloud-help.com", created="2014-01-01T00:00:00+00:00")
+        self.assertFalse(old["alert"])
+        self.assertTrue(assess("lcloud-help.com")["alert"])
+
+
+class Campaigns(unittest.TestCase):
+    def test_repeats_become_one_alert(self):
+        hosts = ("olx-wallet-comua123.pages.dev", "olx-wallet-coua9987.pages.dev", "olxlogin.pages.dev",
+                 "ebay-wallet-comua123.pages.dev")
+        groups = campaigns.group([assess(h) for h in hosts])
+        self.assertEqual([[r["host"] for r in g] for g in groups], [list(hosts[:2]), [hosts[2]], [hosts[3]]])
+        text = report.many([assess(h) for h in hosts])
+        self.assertIn("3 alerts covering 4 names", text)
+        self.assertNotIn("pages.dev", text)
 
 
 class Reporting(unittest.TestCase):
