@@ -7,6 +7,8 @@ noticed. A quiet run does not mean a brand is not being imitated.
 It reads the host names in newly logged certificates, scores the ones that imitate a
 known brand, and explains each alert.
 
+<img src="docs/hero.svg" width="480" alt="A wanted board: two fake names pinned up with their scores, one for netflix and a group of three for paypal, and three harmless names let go. Made-up names.">
+
 It never visits a suspect site. It reads public certificate logs, registry records
 (RDAP) and DNS. Your DNS resolver and the registries see the names it asks about.
 
