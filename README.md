@@ -14,7 +14,11 @@ It never visits a suspect site. It reads public certificate logs, registry recor
 
 ## Run it
 
+Needs git and Python 3.12 or newer.
+
 ```
+git clone --branch v0.3.1 https://github.com/zxndmxn/phishing-hunter
+cd phishing-hunter
 python3 -m venv .venv && .venv/bin/pip install .
 .venv/bin/phishing-hunter demo                 # made-up names, no network, about a second
 .venv/bin/phishing-hunter scan 2026-12-22      # one finished UTC day, a few hours
@@ -22,7 +26,7 @@ python3 -m venv .venv && .venv/bin/pip install .
 .venv/bin/phishing-hunter report 2026-12-22    # the strongest alerts, names written with [.]
 ```
 
-It needs Python 3.12 or newer. Nothing runs in the background. Each step can be stopped and run again. A full day is
+Nothing runs in the background. Each step can be stopped and run again. A full day is
 about 130,000 to 150,000 files and 850 to 950 MB, and takes one to three hours.
 
 ## Scoring
@@ -87,3 +91,9 @@ Labels came from names and facts only, by the author of the rules; the tables an
 
 MIT licence. The Public Suffix List in `data/` is MPL 2.0 (publicsuffix.org); the
 registry list is published by IANA.
+
+---
+
+Use it to protect brands and people, not to visit or test the sites it lists.
+
+By [zxndmxn](https://github.com/zxndmxn) · [kamas.dev](https://kamas.dev) · [MIT](LICENSE)

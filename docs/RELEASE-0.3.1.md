@@ -1,4 +1,4 @@
-# v0.3.1 release notes (draft)
+# v0.3.1 release notes
 
 First public release. phishing-hunter reads newly logged certificates, scores names that imitate
 a known brand, and explains each alert. It never visits a suspect site.
